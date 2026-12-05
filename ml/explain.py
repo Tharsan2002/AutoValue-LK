@@ -8,22 +8,28 @@ def shap_values(model, name, frame):
         from catboost import Pool
         matrix = model.get_feature_importance(Pool(frame, cat_features=CAT), type="ShapValues", thread_count=2)
         return matrix[:, :-1], matrix[:, -1]
-    import shap
     encoder, estimator = model.steps[0][1], model.steps[-1][1]
     encoded = encoder.transform(frame)
-    if hasattr(encoded, "toarray"):
-        encoded = encoded.toarray()
-    if name == "linear":
-        # Cache the training-fold encoded mean in the fitted estimator.
-        explainer = shap.LinearExplainer(estimator, shap.maskers.Independent(estimator.training_mean_[None, :]))
+    if name == "xgboost":
+        from xgboost import DMatrix
+        matrix = estimator.get_booster().predict(DMatrix(encoded, nthread=2), pred_contribs=True)
+        attributed, baseline = matrix[:, :-1], matrix[:, -1]
     else:
-        explainer = shap.TreeExplainer(estimator)
-    attributed = explainer.shap_values(encoded)
+        import shap
+        if hasattr(encoded, "toarray"):
+            encoded = encoded.toarray()
+        if name == "linear":
+            background = shap.maskers.Independent(estimator.training_mean_[None, :])
+            explainer = shap.LinearExplainer(estimator, background)
+        else:
+            explainer = shap.TreeExplainer(estimator)
+        attributed = explainer.shap_values(encoded)
+        baseline = np.full(len(frame), float(np.asarray(explainer.expected_value).item()))
     categorical_widths = encoder.named_transformers_["categories"]._n_features_outs
     widths = [*categorical_widths, *([1] * (len(frame.columns) - len(CAT)))]
     offsets = np.cumsum([0, *widths])
     values = np.column_stack([attributed[:, a:b].sum(axis=1) for a, b in zip(offsets[:-1], offsets[1:])])
-    return values, np.full(len(frame), float(np.asarray(explainer.expected_value).item()))
+    return values, baseline
 
 
 def local_explanation(model, name, frame, price, unit):

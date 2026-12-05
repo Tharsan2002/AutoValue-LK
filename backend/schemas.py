@@ -1,4 +1,4 @@
-﻿from typing import Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -69,6 +69,7 @@ class Interval(BaseModel):
 
 
 class Prediction(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
     predicted_price: float
     currency: str | None
     price_unit: str
