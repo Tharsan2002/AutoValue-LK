@@ -1,10 +1,10 @@
-﻿import logging
+import logging
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from backend.schemas import (AskingPrice, AskingResult, Comparison, ComparisonResult,
                              Prediction, PredictionRequest, WhatIf, WhatIfResult)
@@ -29,6 +29,10 @@ def create_app(artifact_dir=None, cleaned_path=None):
     app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in origins.split(",") if o.strip()],
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     prefix = "/api/v1"
+
+    @app.get("/", include_in_schema=False)
+    def index(request: Request):
+        return RedirectResponse(request.url_for("swagger_ui_html"))
 
     def service(request):
         predictor = request.app.state.predictor

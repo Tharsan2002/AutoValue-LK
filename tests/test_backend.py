@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 
 import pytest
@@ -91,6 +91,13 @@ def test_analysis_comparison_scenario(client, vehicle):
                                   "model-performance", "model-information", "explainability/global"])
 def test_routes(client, path):
     assert client.get("/api/v1/" + path).status_code == 200
+
+
+def test_root_redirects_to_swagger(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == str(client.base_url) + "/docs"
+    assert client.get("/").status_code == 200
 
 
 def test_market_and_openapi(client):
