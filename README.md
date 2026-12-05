@@ -1,4 +1,4 @@
-﻿# AutoValue LK
+# AutoValue LK
 
 Explainable historical vehicle listing valuation and market analysis for Sri
 Lanka. Built for CM3720 using a reusable Python ML pipeline and a FastAPI backend.
@@ -42,6 +42,7 @@ python -m ml.train --trials 8
 python -m ml.report
 python -m pytest -q
 python -m ml.benchmark
+python -m ipykernel install --sys-prefix
 python -m ml.notebooks --execute
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```

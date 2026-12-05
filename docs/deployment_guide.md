@@ -1,13 +1,12 @@
-﻿# Render deployment
+# Render deployment
 
 Train and test with Python 3.11. The running API loads the selected regressor,
 two CatBoost quantile models, experiment metadata, support data, SHAP summary
 and market data during lifespan startup.
 
 1. Confirm rights to use the data and derived artifacts for hosting.
-2. Create a trusted ZIP with `experiment.json`, `support.csv`, `holdout.csv`,
-   `global_shap.json`, the selected `point.cbm` or `point.joblib`,
-   `quantile_0.1.cbm`, `quantile_0.9.cbm` and the cleaned CSV at its root.
+2. Run `python -m ml.bundle` after training and SHAP reporting. The command
+   creates `artifacts/autovalue-render.zip` and prints its SHA-256 digest.
    Host the bundle privately behind a durable HTTPS download URL.
 3. Set `AUTOVALUE_BUNDLE_URL` and `AUTOVALUE_BUNDLE_SHA256` to the URL and ZIP
    digest. Only load artifacts you trained or independently trust.
