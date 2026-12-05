@@ -27,6 +27,18 @@ Local CSV -> cleaning -> temporal validation and holdout -> serialized artifacts
 Artifacts + local cleaned CSV -> FastAPI -> JSON / OpenAPI
 ```
 
+## Verified local results
+
+XGBoost was selected with forward-validation MAE 6.181. Its holdout MAE
+was 5.240, RMSE 14.138, R? 0.891 and MAPE 13.42%. The error values use
+source price units. The nominal 80% interval achieved 74.987% coverage, so
+asking-price range classifications are disabled. See the model card for
+all models, settings, and interval diagnostics.
+
+The 20-test suite passed. A real localhost Uvicorn session served readiness,
+a prediction with additive SHAP, and Swagger with HTTP 200. Nine notebooks
+have executed outputs. Generated figures and artifacts stay local.
+
 ## Local setup and training
 
 Use Python 3.11 and keep the original CSV at the repository root, or supply

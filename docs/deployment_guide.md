@@ -20,3 +20,11 @@ deployment logs and ensure the package versions match experiment metadata.
 Use one worker and choose a plan with memory above observed local peak usage.
 Cold startup includes package import and bundle retrieval.
 
+
+## Local benchmark
+
+The selected model's local Windows run had a median inference time of 8.75 ms
+without SHAP and 15.43 ms with SHAP over 30 warm calls each. Resident memory
+after the benchmark was approximately 266 MiB. The complete ZIP was about
+1.08 MiB. Measure startup and peak RSS on the chosen Render plan before
+publishing its endpoint.
