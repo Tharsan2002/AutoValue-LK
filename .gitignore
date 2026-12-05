@@ -1,0 +1,10 @@
+﻿__pycache__/
+.pytest_cache/
+.venv/
+.env
+/Assessment_Guidelines.pdf
+/car_price_dataset.csv
+/data/raw/*
+/data/processed/*
+/artifacts/
+.ipynb_checkpoints/
