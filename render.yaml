@@ -1,0 +1,17 @@
+﻿services:
+  - type: web
+    name: autovalue-lk
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m backend.bootstrap
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.18"
+      - key: AUTOVALUE_BUNDLE_URL
+        sync: false
+      - key: AUTOVALUE_BUNDLE_SHA256
+        sync: false
+      - key: AUTOVALUE_CORS_ORIGINS
+        sync: false
+
