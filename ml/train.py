@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import json
 import platform
 import time
@@ -132,6 +132,9 @@ def run(trials, output):
         x = feature_frame(train, entry["engineered"])
         started = time.perf_counter()
         estimator = model(name, x.columns, entry["fit_params"]).fit(x, train.price)
+        if name == "linear":
+            encoded_train = estimator.steps[0][1].transform(x)
+            estimator.steps[-1][1].training_mean_ = np.asarray(encoded_train.mean(axis=0)).ravel()
         entry["fit_seconds"] = time.perf_counter() - started
         predicted = estimator.predict(feature_frame(test, entry["engineered"]))
         entry["test"] = regression_metrics(test.price, predicted)

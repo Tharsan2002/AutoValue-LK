@@ -1,4 +1,4 @@
-﻿import numpy as np
+import numpy as np
 
 from ml.preprocessing import CAT
 
@@ -15,7 +15,7 @@ def shap_values(model, name, frame):
         encoded = encoded.toarray()
     if name == "linear":
         # Cache the training-fold encoded mean in the fitted estimator.
-        explainer = shap.LinearExplainer(estimator, (estimator.training_mean_, None))
+        explainer = shap.LinearExplainer(estimator, shap.maskers.Independent(estimator.training_mean_[None, :]))
     else:
         explainer = shap.TreeExplainer(estimator)
     attributed = explainer.shap_values(encoded)
