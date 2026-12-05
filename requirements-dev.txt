@@ -1,0 +1,10 @@
+﻿-r requirements.txt
+optuna==4.6.0
+matplotlib==3.10.3
+pytest==8.3.3
+httpx==0.28.1
+nbformat
+ipykernel
+nbclient
+psutil
+
