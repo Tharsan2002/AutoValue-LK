@@ -8,3 +8,4 @@ ipykernel
 nbclient
 psutil
 
+lightgbm==4.6.0
