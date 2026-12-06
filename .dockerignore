@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!requirements.txt
+!backend/
+!backend/__init__.py
+!backend/main.py
+!backend/schemas.py
+!backend/artifact_bundle.py
+!ml/
+!ml/__init__.py
+!ml/explain.py
+!ml/features.py
+!ml/market_analysis.py
+!ml/predict.py
+!ml/preprocessing.py
+!artifacts/
+!artifacts/autovalue-render.zip

@@ -1,6 +1,8 @@
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +13,29 @@ from backend.schemas import (AskingPrice, AskingResult, Comparison, ComparisonRe
 from ml.market_analysis import summarize
 from ml.predict import Predictor
 from ml.preprocessing import CLEANED, normalize
+
+
+def cors_origins(value: str) -> list[str]:
+    origins = []
+    for entry in value.split(","):
+        origin = entry.strip()
+        if not origin:
+            continue
+        try:
+            url = urlsplit(origin)
+            port = url.port
+            host = url.hostname
+            if (url.scheme not in {"http", "https"} or not host
+                    or not re.fullmatch(r"(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\])(?::[0-9]+)?", url.netloc)
+                    or url.path or any(char.isspace() or char in "?#" for char in origin)):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("AUTOVALUE_CORS_ORIGINS must contain exact HTTP(S) origins") from exc
+        host = f"[{host}]" if ":" in host else host
+        default_port = 443 if url.scheme == "https" else 80
+        suffix = f":{port}" if port is not None and port != default_port else ""
+        origins.append(f"{url.scheme}://{host}{suffix}")
+    return origins
 
 
 def create_app(artifact_dir=None, cleaned_path=None):
@@ -26,7 +51,7 @@ def create_app(artifact_dir=None, cleaned_path=None):
 
     app = FastAPI(title="AutoValue LK", version="1.0.0", lifespan=lifespan)
     origins = os.getenv("AUTOVALUE_CORS_ORIGINS", "http://localhost:5173")
-    app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in origins.split(",") if o.strip()],
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(origins),
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     prefix = "/api/v1"
 

@@ -46,6 +46,34 @@ def test_features_and_holdout(dataset):
     assert feature_frame(train, True).mileage_per_year.ge(0).all()
 
 
+@pytest.mark.parametrize(("setting", "origin", "allowed"), [
+    (None, "http://localhost:5173", True),
+    (" https://review.example:443 , http://localhost:5173 ", "https://review.example", True),
+    ("https://review.example", "https://other.example", False),
+    ("", "http://localhost:5173", False),
+])
+def test_configured_cors(monkeypatch, setting, origin, allowed):
+    if setting is None:
+        monkeypatch.delenv("AUTOVALUE_CORS_ORIGINS", raising=False)
+    else:
+        monkeypatch.setenv("AUTOVALUE_CORS_ORIGINS", setting)
+    response = TestClient(create_app()).options("/api/v1/predict", headers={
+        "Origin": origin, "Access-Control-Request-Method": "POST",
+    })
+    assert response.status_code == (200 if allowed else 400)
+    assert response.headers.get("access-control-allow-origin") == (origin if allowed else None)
+
+
+@pytest.mark.parametrize("malformed", [
+    "*", "https://*.example", "https://example.test/path", "https://example.test?",
+    "https://user@example.test", "https://example.test:bad", "https://[::1]extra",
+])
+def test_invalid_cors_configuration(monkeypatch, malformed):
+    monkeypatch.setenv("AUTOVALUE_CORS_ORIGINS", malformed)
+    with pytest.raises(ValueError, match="AUTOVALUE_CORS_ORIGINS"):
+        create_app()
+
+
 def test_missing_artifacts(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         assert client.get("/api/v1/health").status_code == 503

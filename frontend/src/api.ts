@@ -1,3 +1,5 @@
+import { resolveApiOrigin } from './api-origin'
+
 export type Vehicle = { brand:string; model:string; manufacturing_year:number; mileage:number; engine_capacity:number; fuel_type:string; transmission:string }
 export type NumericField = 'manufacturing_year' | 'mileage' | 'engine_capacity'
 export type Range = { min:number; max:number }
@@ -21,7 +23,7 @@ type Model = { selection_mae:number; default_validation_mae:number; tuned_valida
 export type Performance = { dataset:Dataset; selected:string; models:Record<string,Model>; training_rows:number; test_rows:number; cutoff:string; purged_test_rows:number; fold_sizes:number[][]; intervals:{nominal_coverage:number; empirical_coverage:number; width:number; crossings:number; lower_loss:number;upper_loss:number}; actual_vs_predicted:{actual:number;predicted:number}[] }
 export type ModelInfo = { dataset:Dataset; selected:string; fitted_parameters:Record<string,string|number>; features:string[]; methodology:string; limitations:string[]; dataset_publication_url:string|null }
 export type GlobalShap = { mean_absolute_shap:{feature:string; mean_absolute_shap:number}[]; maximum_additivity_error:number; methodology:string; sample_size:number; output_scale:string }
-export const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+export const apiBase = resolveApiOrigin(import.meta.env.VITE_API_BASE_URL, import.meta.env.DEV)
 async function request<T>(path:string, body?:object, query?:Record<string,string|undefined>, signal?:AbortSignal):Promise<T> {
   const url = new URL(apiBase + '/api/v1' + path)
   Object.entries(query ?? {}).forEach(([key,value]) => { if(value) url.searchParams.set(key,value) })

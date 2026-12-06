@@ -1,6 +1,11 @@
 import { test, expect, type Locator, type APIRequestContext } from '@playwright/test'
 import type { Options, Overview, Performance } from '../src/api'
-const api = (process.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')+'/api/v1'
+import { loadEnv } from 'vite'
+import { resolveApiOrigin } from '../src/api-origin'
+
+const production = process.env.TEST_PRODUCTION === '1'
+const { VITE_API_BASE_URL } = loadEnv(production ? 'production' : 'development', process.cwd(), 'VITE_')
+const api = resolveApiOrigin(VITE_API_BASE_URL, !production) + '/api/v1'
 async function sample(request:APIRequestContext) {
   const options = await request.get(api+'/vehicles/options?brand=TOYOTA&model=AQUA')
   expect(options.ok()).toBeTruthy()

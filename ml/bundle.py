@@ -4,15 +4,14 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from backend.artifact_bundle import required_files
 from ml.preprocessing import CLEANED
 
 
 def main():
     directory = Path("artifacts")
     metadata = json.loads((directory / "experiment.json").read_text(encoding="utf-8"))
-    point = "point.cbm" if metadata["selected"] == "catboost" else "point.joblib"
-    names = ["experiment.json", "support.csv", "holdout.csv", "global_shap.json", point,
-             "quantile_0.1.cbm", "quantile_0.9.cbm"]
+    names = sorted(required_files(metadata) - {CLEANED.name})
     files = [*(directory / name for name in names), CLEANED]
     for path in files:
         if not path.is_file():
