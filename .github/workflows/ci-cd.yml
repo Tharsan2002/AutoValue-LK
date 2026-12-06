@@ -1,0 +1,251 @@
+name: AutoValue LK CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend-ci:
+    name: Backend CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install backend and test dependencies
+        run: |
+          sed 's/^xgboost==/xgboost-cpu==/' requirements.txt > /tmp/ci-requirements.txt
+          python -m pip install --upgrade pip
+          python -m pip install --only-binary=:all: -r /tmp/ci-requirements.txt pytest==8.3.3 httpx==0.28.1
+
+      - name: Run dataset-independent unit and contract tests
+        run: |
+          python -m pytest tests/test_artifact_bundle.py tests/test_challenger.py
+          python -m pytest tests/test_backend.py -k "test_configured_cors or test_invalid_cors_configuration or test_missing_artifacts"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate runtime Docker image build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: local
+          push: false
+          load: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  frontend-ci:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck TypeScript
+        run: npm run typecheck
+
+      - name: Build production Vite bundle
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://20.235.244.41.sslip.io}"
+          npm run build
+
+  deploy-backend:
+    name: Deploy Backend to Azure VM
+    needs: [backend-ci, frontend-ci]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package backend runtime context
+        run: |
+          tar -czf /tmp/autovalue-backend.tar.gz \
+            Dockerfile .dockerignore requirements.txt \
+            backend/__init__.py backend/main.py backend/schemas.py backend/artifact_bundle.py \
+            ml/__init__.py ml/explain.py ml/features.py ml/market_analysis.py ml/predict.py ml/preprocessing.py
+
+      - name: Configure SSH client
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$AZURE_VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$AZURE_VM_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload release package and deploy container
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          BUNDLE_SHA256: ${{ secrets.BUNDLE_SHA256 }}
+          AUTOVALUE_CORS_ORIGINS: ${{ secrets.AUTOVALUE_CORS_ORIGINS }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          TAG="${SHORT_SHA::7}"
+          REMOTE="${AZURE_VM_USER}@${AZURE_VM_HOST}"
+          scp -i ~/.ssh/deploy_key /tmp/autovalue-backend.tar.gz "${REMOTE}:/tmp/autovalue-backend-${TAG}.tar.gz"
+          printf 'BUNDLE_SHA256=%s\nAUTOVALUE_CORS_ORIGINS=%s\n' "$BUNDLE_SHA256" "$AUTOVALUE_CORS_ORIGINS" > /tmp/deploy.env
+          scp -i ~/.ssh/deploy_key /tmp/deploy.env "${REMOTE}:/tmp/autovalue-deploy-${TAG}.env"
+          rm -f /tmp/deploy.env
+          ssh -i ~/.ssh/deploy_key "$REMOTE" "bash -se -- '$TAG'" <<'REMOTE_SCRIPT'
+          set -euo pipefail
+          TAG="$1"
+          ENV_FILE="/tmp/autovalue-deploy-${TAG}.env"
+          set -a
+          source "$ENV_FILE"
+          set +a
+          rm -f "$ENV_FILE"
+
+          DEPLOY_DIR="$HOME/autovalue-deploy-${TAG}"
+          rm -rf "$DEPLOY_DIR"
+          mkdir -p "$DEPLOY_DIR/artifacts"
+          tar -xzf "/tmp/autovalue-backend-${TAG}.tar.gz" -C "$DEPLOY_DIR"
+          rm -f "/tmp/autovalue-backend-${TAG}.tar.gz"
+          cp -f "$HOME/autovalue-artifacts/autovalue-render.zip" "$DEPLOY_DIR/artifacts/autovalue-render.zip"
+          chmod -R a+rX "$DEPLOY_DIR"
+
+          cd "$DEPLOY_DIR"
+          NEW_IMAGE="autovalue-api:${TAG}"
+          sudo docker build --target release \
+            --build-arg "BUNDLE_SHA256=${BUNDLE_SHA256}" \
+            -t "$NEW_IMAGE" .
+
+          PREV_IMAGE="$(sudo docker inspect autovalue-api --format '{{.Config.Image}}' 2>/dev/null || true)"
+          sudo docker rm -f autovalue-api >/dev/null 2>&1 || true
+
+          start_container() {
+            local image="$1"
+            sudo docker run -d --name autovalue-api --restart unless-stopped \
+              --memory 1g --cpus 1 \
+              -p 127.0.0.1:8000:8000 \
+              -e "AUTOVALUE_CORS_ORIGINS=${AUTOVALUE_CORS_ORIGINS}" \
+              "$image" >/dev/null
+          }
+
+          wait_healthy() {
+            for _ in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8000/api/v1/health >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          start_container "$NEW_IMAGE"
+          if ! wait_healthy; then
+            echo "::error::New container failed health check; printing logs and rolling back."
+            sudo docker logs --tail 100 autovalue-api || true
+            if [ -n "$PREV_IMAGE" ] && [ "$PREV_IMAGE" != "$NEW_IMAGE" ]; then
+              sudo docker rm -f autovalue-api >/dev/null 2>&1 || true
+              start_container "$PREV_IMAGE"
+              wait_healthy || true
+            fi
+            exit 1
+          fi
+
+          sudo docker image prune -f >/dev/null 2>&1 || true
+          ls -dt "$HOME"/autovalue-deploy-* 2>/dev/null | tail -n +3 | xargs -r rm -rf
+          sudo docker ps --filter name=autovalue-api --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          REMOTE_SCRIPT
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key /tmp/autovalue-backend.tar.gz
+
+  verify-production:
+    name: Verify Production API & E2E
+    needs: [deploy-backend]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify live HTTPS health, CORS, and prediction endpoint
+        env:
+          API_BASE: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          API_URL="${API_BASE:-https://20.235.244.41.sslip.io}"
+          curl -fsS "${API_URL}/api/v1/health" | grep -q '"model_ready":true'
+          curl -fsSI -X OPTIONS "${API_URL}/api/v1/predict" \
+            -H "Origin: https://auto-value-lk.vercel.app" \
+            -H "Access-Control-Request-Method: POST" \
+            -H "Access-Control-Request-Headers: content-type" | grep -iq 'access-control-allow-origin: https://auto-value-lk.vercel.app'
+          curl -fsS -X POST "${API_URL}/api/v1/predict" \
+            -H "Content-Type: application/json" \
+            -d '{"brand":"TOYOTA","model":"AQUA","manufacturing_year":2015,"mileage":85000,"engine_capacity":1500,"fuel_type":"HYBRID","transmission":"AUTOMATIC","include_explanation":true}' \
+            | grep -q '"predicted_price"'
+          curl -fsS -o /dev/null -w "Vercel HTTP %{http_code}\n" "https://auto-value-lk.vercel.app/"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and Playwright Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build production frontend and run Playwright E2E against live backend
+        env:
+          TEST_PRODUCTION: "1"
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://20.235.244.41.sslip.io}"
+          npm run build
+          npx playwright test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7

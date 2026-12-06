@@ -20,6 +20,7 @@ RUN sed 's/^xgboost==/xgboost-cpu==/' requirements.txt > /tmp/runtime-requiremen
 COPY backend/__init__.py backend/main.py backend/schemas.py ./backend/
 COPY ml/__init__.py ml/explain.py ml/features.py ml/market_analysis.py ml/predict.py ml/preprocessing.py ./ml/
 RUN mkdir /app/artifacts \
+    && chmod -R a+rX /app/backend /app/ml \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home app
 
