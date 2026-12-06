@@ -106,3 +106,15 @@ def test_market_and_openapi(client):
     assert client.get("/docs").status_code == client.get("/redoc").status_code == 200
     assert len(client.get("/openapi.json").json()["paths"]) == 15
 
+
+def test_historical_comparables_exclude_holdout(client, vehicle, dataset):
+    frame, _ = dataset
+    train, _, _, _ = chronological_split(frame)
+    keys = ["brand", "model", "fuel_type", "transmission"]
+    matches = train.loc[(train[keys] == [vehicle[key] for key in keys]).all(axis=1)]
+    result = client.post("/api/v1/predict", json=vehicle).json()
+    summary = result["data_support"]["historical_asking_prices"]
+    assert summary["n"] == len(matches)
+    assert summary["median"] == pytest.approx(matches.price.median())
+    assert summary["lower_quartile"] == pytest.approx(matches.price.quantile(.25))
+    assert summary["upper_quartile"] == pytest.approx(matches.price.quantile(.75))

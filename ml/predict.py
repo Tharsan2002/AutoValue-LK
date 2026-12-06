@@ -1,4 +1,4 @@
-﻿import json
+import json
 import math
 from pathlib import Path
 
@@ -26,6 +26,18 @@ class Predictor:
         self.support = pd.read_csv(directory / "support.csv")
         self.market = pd.read_csv(cleaned)
         self.market_summary = summarize(self.market)
+        self.comparable_prices = {}
+        cutoff = self.experiment.get("cutoff")
+        if cutoff and "listing_date" in self.market:
+            history = self.market.loc[self.market.listing_date.lt(cutoff)]
+            if len(history) == self.experiment.get("training_rows"):
+                keys = ["brand", "model", "fuel_type", "transmission"]
+                for key, rows in history.groupby(keys):
+                    prices = rows.price
+                    if len(prices) >= 3:
+                        self.comparable_prices[key] = dict(n=len(prices), median=float(prices.median()),
+                                                           lower_quartile=float(prices.quantile(.25)),
+                                                           upper_quartile=float(prices.quantile(.75)))
         self.holdout = pd.read_csv(directory / "holdout.csv")
         self.global_shap = json.loads((directory / "global_shap.json").read_text(encoding="utf-8"))
         self.brands = sorted(self.support.brand.unique().tolist())
@@ -80,8 +92,13 @@ class Predictor:
                 import logging
                 logging.getLogger(__name__).exception("SHAP calculation failed")
                 warnings.append("SHAP explanation is temporarily unavailable.")
+        historical = self.comparable_prices.get(tuple(vehicle[key] for key in
+                                                ("brand", "model", "fuel_type", "transmission")))
+        support = dict(comparable_listings=matching)
+        if historical is not None:
+            support["historical_asking_prices"] = historical
         return dict(predicted_price=price, currency="LKR" if self.unit == "LKR" else None, price_unit=self.unit,
                     vehicle=vehicle, prediction_interval=dict(lower=max(0, lower), upper=max(0, upper),
                     nominal_coverage=.8, empirical_coverage=coverage, usable_for_classification=usable),
                     explanation=explanation, model_information=dict(selected=self.name),
-                    data_support=dict(comparable_listings=matching), warnings=warnings)
+                    data_support=support, warnings=warnings)

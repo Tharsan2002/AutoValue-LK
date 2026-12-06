@@ -1,4 +1,4 @@
-﻿import { useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { CircleAlert, Layers3 } from 'lucide-react'
 import { api, label, money, number, unitLabel, type Explanation, type Prediction } from '../api'
 import { Bars } from './chart'
@@ -7,6 +7,7 @@ import { Button } from './ui/button'
 
 export function PredictionSummary({result,title='Estimated listing price'}:{result:Prediction;title?:string}) {
   const bounds = result.prediction_interval
+  const history = result.data_support.historical_asking_prices
   return <section className="surface prediction-summary" aria-live="polite"><div className="result-top"><div>
     <p className="eyebrow">{title}</p><h2>{money(result.predicted_price,result.price_unit)}</h2>
     <p>{label(result.vehicle.brand)} {label(result.vehicle.model)} · {result.vehicle.manufacturing_year}</p></div>
@@ -15,6 +16,10 @@ export function PredictionSummary({result,title='Estimated listing price'}:{resu
       <span>{money(bounds.lower,result.price_unit)} to {money(bounds.upper,result.price_unit)}</span>
       <small>{number(bounds.nominal_coverage*100)}% nominal · {number(bounds.empirical_coverage*100,3)}% observed holdout coverage</small>
     </div>
+    {history && <div className="interval"><strong>Comparable historical listings</strong>
+      <span>Median asking price {money(history.median,result.price_unit)}</span>
+      <small>{number(history.n,0)} training listings ? Middle 50% {money(history.lower_quartile,result.price_unit)} to {money(history.upper_quartile,result.price_unit)}</small>
+    </div>}
     {result.warnings.length>0 && <ul className="warning-list">{result.warnings.map(warning=><li key={warning}><CircleAlert size={16}/><span>{warning}</span></li>)}</ul>}
   </section>
 }

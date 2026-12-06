@@ -1,4 +1,4 @@
-﻿export type Vehicle = { brand:string; model:string; manufacturing_year:number; mileage:number; engine_capacity:number; fuel_type:string; transmission:string }
+export type Vehicle = { brand:string; model:string; manufacturing_year:number; mileage:number; engine_capacity:number; fuel_type:string; transmission:string }
 export type NumericField = 'manufacturing_year' | 'mileage' | 'engine_capacity'
 export type Range = { min:number; max:number }
 export type Options = { ranges:Record<NumericField,Range>; comparable_listings:number; combinations:Pick<Vehicle,'fuel_type'|'transmission'>[] }
@@ -8,7 +8,7 @@ export type Overview = { dataset:Dataset; selected_model:string; total:number; b
 export type Effect = { feature:string; display_name:string; value:string|number; contribution:number; direction:'higher'|'lower'|'neutral'; absolute_contribution:number }
 export type Explanation = { baseline_value:number; predicted_value:number; output_scale:string; additive:boolean; contributions:Effect[] }
 export type Interval = { lower:number; upper:number; nominal_coverage:number; empirical_coverage:number; usable_for_classification:boolean }
-export type Prediction = { predicted_price:number; currency:string|null; price_unit:string; vehicle:Vehicle; prediction_interval:Interval; explanation:Explanation|null; model_information:{selected:string}; data_support:{comparable_listings:number}; warnings:string[] }
+export type Prediction = { predicted_price:number; currency:string|null; price_unit:string; vehicle:Vehicle; prediction_interval:Interval; explanation:Explanation|null; model_information:{selected:string}; data_support:{comparable_listings:number; historical_asking_prices?:{n:number; median:number; lower_quartile:number; upper_quartile:number}}; warnings:string[] }
 export type AskingResult = { prediction:Prediction; asking_price:number; absolute_difference:number; percentage_difference:number; classification:'below'|'within'|'above'|null }
 export type Comparison = { first:Prediction; second:Prediction; absolute_difference:number; percentage_change_from_first:number; specification_differences:Partial<Record<keyof Vehicle,[string|number,string|number]>> }
 export type Scenario = Partial<Omit<Vehicle,'brand'|'model'>>
